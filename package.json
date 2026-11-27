@@ -1,0 +1,9 @@
+{
+  "name": "staff-shift-scheduler",
+  "private": true,
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "dev": "node scripts/dev-all.js",
+    "frontend": "node scripts/serve-frontend.js"
+  }
+}
