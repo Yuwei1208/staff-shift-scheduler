@@ -1,0 +1,20 @@
+{
+  "name": "staff-shift-scheduler-backend",
+  "version": "1.0.0",
+  "description": "Staff Shift Scheduler REST API (Express, runs locally and on AWS Lambda)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "seed": "node scripts/seed.js",
+    "zip": "%SystemRoot%\\System32\\tar.exe -a -c -f lambda.zip app.js db.js lambda-staff.js lambda-shifts.js lambda-swaps.js controllers routes services middleware utils node_modules package.json"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.700.0",
+    "@aws-sdk/lib-dynamodb": "^3.700.0",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.0",
+    "express": "^5.1.0",
+    "serverless-http": "^3.2.0"
+  }
+}

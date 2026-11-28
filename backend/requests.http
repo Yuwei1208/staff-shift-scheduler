@@ -1,0 +1,43 @@
+@baseUrl = http://localhost:3000
+@token = paste-token-here
+
+### Health
+GET {{baseUrl}}/api/health
+
+### Login (Turnstile test token works with the test secret key)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+X-Turnstile-Token: XXXX.DUMMY.TOKEN.XXXX
+
+{ "email": "manager@shiftscheduler.com", "password": "your-seed-manager-password" }
+
+### Staff & Availability: job roles
+GET {{baseUrl}}/api/job-roles
+Authorization: Bearer {{token}}
+
+### Staff & Availability: search employees
+GET {{baseUrl}}/api/employees?search=sara&jobRole=Cashier
+Authorization: Bearer {{token}}
+
+### Staff & Availability: coverage analysis
+GET {{baseUrl}}/api/availability/coverage?from=8&to=22
+Authorization: Bearer {{token}}
+
+### Shift Scheduling: create shift
+POST {{baseUrl}}/api/shifts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "date": "2026-12-07", "startTime": "09:00", "endTime": "17:00", "requirements": [ { "role": "Cashier", "count": 2 }, { "role": "Supervisor", "count": 1 } ] }
+
+### Shift Scheduling: weekly schedule
+GET {{baseUrl}}/api/shifts?weekStart=2026-12-07
+Authorization: Bearer {{token}}
+
+### Shift Swap & Coverage: uncovered shifts
+GET {{baseUrl}}/api/coverage/uncovered?weekStart=2026-12-07
+Authorization: Bearer {{token}}
+
+### Shift Swap & Coverage: swaps waiting for the manager
+GET {{baseUrl}}/api/swaps?status=PendingManager
+Authorization: Bearer {{token}}

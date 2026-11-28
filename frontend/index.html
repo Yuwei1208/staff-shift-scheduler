@@ -2,22 +2,242 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Staff Shift Scheduler</title>
-  <link rel="stylesheet" href="./css/style.css">
+  <link rel="stylesheet" href="css/style.css">
 </head>
-<body data-root=".">
-  <header id="site-header"></header>
-  <main>
+<body>
+<header class="app-header">
+  <div>
     <h1>Staff Shift Scheduler</h1>
-    <p class="muted">Plan weekly shifts, share availability and swap shifts with colleagues.</p>
-    <div id="message" class="message" hidden></div>
-    <section id="home-links" class="card-grid"></section>
-  </main>
-  <script src="./js/config.js"></script>
-  <script src="./js/api.js"></script>
-  <script src="./js/nav.js"></script>
-  <script src="./js/layout.js"></script>
-  <script src="./js/home.js"></script>
+  </div>
+  <div id="user-box" class="user-box hidden">
+    <span id="user-info"></span>
+    <button type="button" id="logout-button" class="secondary">Log out</button>
+  </div>
+</header>
+
+<main class="container">
+
+  <section id="login-section" class="panel narrow hidden">
+    <h2>Log in</h2>
+    <form id="login-form">
+      <label for="login-email">Email</label>
+      <input id="login-email" type="email" required maxlength="100" autocomplete="username">
+      <label for="login-password">Password</label>
+      <input id="login-password" type="password" required autocomplete="current-password">
+      <div id="turnstile-widget"></div>
+      <button type="submit">Log in</button>
+    </form>
+    <p id="login-message" class="message" aria-live="polite"></p>
+  </section>
+
+  <section id="app-section" class="hidden">
+    <nav id="tabs" class="tabs">
+      <button type="button" data-tab="schedule" data-role="manager">Weekly Schedule</button>
+      <button type="button" data-tab="employees" data-role="manager">Employees &amp; Roles</button>
+      <button type="button" data-tab="team-availability" data-role="manager">Team Availability</button>
+      <button type="button" data-tab="swap-admin" data-role="manager">Swaps &amp; Coverage</button>
+      <button type="button" data-tab="my-shifts" data-role="all">My Shifts</button>
+      <button type="button" data-tab="my-availability" data-role="all">My Availability</button>
+      <button type="button" data-tab="my-swaps" data-role="staff">Swap Requests</button>
+    </nav>
+    <p id="global-message" class="message" aria-live="polite"></p>
+
+    <div id="tab-schedule" class="tab-page hidden">
+      <section class="panel">
+        <h2 id="shift-form-title">Create Shift</h2>
+        <form id="shift-form">
+          <input type="hidden" id="shift-edit-id">
+          <div class="row">
+            <div><label for="shift-date">Date</label><input id="shift-date" type="date" required></div>
+            <div><label for="shift-start">Start</label><input id="shift-start" type="time" required value="09:00"></div>
+            <div><label for="shift-end">End</label><input id="shift-end" type="time" required value="17:00"></div>
+          </div>
+          <p class="hint">Staff needed per job role:</p>
+          <div id="requirement-rows"></div>
+          <button type="button" id="add-requirement" class="secondary">+ Add job role</button>
+          <div class="row">
+            <button type="submit" id="shift-submit">Create Shift</button>
+            <button type="button" id="shift-cancel-edit" class="secondary hidden">Cancel editing</button>
+          </div>
+        </form>
+        <p id="shift-form-message" class="message" aria-live="polite"></p>
+      </section>
+      <section class="panel">
+        <h2>Weekly Schedule</h2>
+        <div class="row week-picker">
+          <button type="button" id="schedule-prev" class="secondary">&larr; Previous week</button>
+          <input id="schedule-week" type="date" aria-label="Week">
+          <button type="button" id="schedule-next" class="secondary">Next week &rarr;</button>
+        </div>
+        <p id="schedule-title" class="hint"></p>
+        <div id="schedule-list" class="card-list"></div>
+      </section>
+    </div>
+
+    <div id="tab-employees" class="tab-page hidden">
+      <section class="panel">
+        <h2>Job Roles</h2>
+        <form id="role-form" class="row">
+          <div><label for="role-name">Role name</label><input id="role-name" required maxlength="30"></div>
+          <div><label for="role-min">Minimum staff per hour</label><input id="role-min" type="number" min="0" max="50" value="1" required></div>
+          <button type="submit">Add Role</button>
+        </form>
+        <p id="role-message" class="message" aria-live="polite"></p>
+        <table class="data-table">
+          <thead><tr><th>Role</th><th>Minimum per hour</th><th>Actions</th></tr></thead>
+          <tbody id="role-list"></tbody>
+        </table>
+      </section>
+      <section class="panel">
+        <h2 id="employee-form-title">Add Employee</h2>
+        <form id="employee-form">
+          <input type="hidden" id="employee-edit-id">
+          <div class="row">
+            <div><label for="employee-name">Full name</label><input id="employee-name" required maxlength="60"></div>
+            <div><label for="employee-email">Email</label><input id="employee-email" type="email" required maxlength="100"></div>
+            <div><label for="employee-password">Password</label><input id="employee-password" type="password" minlength="8" maxlength="64"></div>
+            <div>
+              <label for="employee-type">User type</label>
+              <select id="employee-type"><option value="staff">Staff</option><option value="manager">Manager</option></select>
+            </div>
+          </div>
+          <p class="hint">Job roles this person can do:</p>
+          <div id="employee-roles" class="checkbox-list"></div>
+          <div class="row">
+            <button type="submit" id="employee-submit">Add Employee</button>
+            <button type="button" id="employee-cancel-edit" class="secondary hidden">Cancel editing</button>
+          </div>
+        </form>
+        <p id="employee-message" class="message" aria-live="polite"></p>
+      </section>
+      <section class="panel">
+        <h2>Employees</h2>
+        <form id="employee-search" class="row">
+          <div><label for="search-text">Search name or email</label><input id="search-text" maxlength="60"></div>
+          <div><label for="search-role">Job role</label><select id="search-role"><option value="">All roles</option></select></div>
+          <button type="submit" class="secondary">Search</button>
+        </form>
+        <table class="data-table">
+          <thead><tr><th>Name</th><th>Email</th><th>Type</th><th>Job roles</th><th>Actions</th></tr></thead>
+          <tbody id="employee-list"></tbody>
+        </table>
+      </section>
+    </div>
+
+    <div id="tab-team-availability" class="tab-page hidden">
+      <section class="panel">
+        <h2>Coverage Analysis</h2>
+        <form id="coverage-form" class="row">
+          <div><label for="coverage-from">Opening hour</label><input id="coverage-from" type="number" min="0" max="22" value="8"></div>
+          <div><label for="coverage-to">Closing hour</label><input id="coverage-to" type="number" min="1" max="23" value="22"></div>
+          <button type="submit">Analyse</button>
+        </form>
+        <p id="coverage-message" class="message" aria-live="polite"></p>
+        <div id="coverage-summary"></div>
+        <div class="table-scroll"><table class="data-table small" id="coverage-table"></table></div>
+      </section>
+      <section class="panel">
+        <h2>Team Availability</h2>
+        <table class="data-table">
+          <thead><tr><th>Employee</th><th>Job roles</th><th>Available</th></tr></thead>
+          <tbody id="team-availability-list"></tbody>
+        </table>
+      </section>
+    </div>
+
+    <div id="tab-my-availability" class="tab-page hidden">
+      <section class="panel narrow">
+        <h2>My Availability</h2>
+        <p class="hint">Add the days and hours you can work every week.</p>
+        <form id="availability-form">
+          <div id="availability-rows"></div>
+          <div class="row">
+            <button type="button" id="add-slot" class="secondary">+ Add time slot</button>
+            <button type="submit">Save Availability</button>
+          </div>
+        </form>
+        <p id="availability-message" class="message" aria-live="polite"></p>
+      </section>
+    </div>
+
+    <div id="tab-my-shifts" class="tab-page hidden">
+      <section class="panel">
+        <h2>My Shifts</h2>
+        <div class="row week-picker">
+          <button type="button" id="my-prev" class="secondary">&larr; Previous week</button>
+          <input id="my-week" type="date" aria-label="Week">
+          <button type="button" id="my-next" class="secondary">Next week &rarr;</button>
+        </div>
+        <p id="my-shifts-title" class="hint"></p>
+        <div id="my-shifts-list" class="card-list"></div>
+      </section>
+    </div>
+
+    <div id="tab-my-swaps" class="tab-page hidden">
+      <section class="panel">
+        <h2>Ask a Colleague to Take a Shift</h2>
+        <form id="swap-form">
+          <div class="row">
+            <div><label for="swap-week">Week</label><input id="swap-week" type="date"></div>
+            <div><label for="swap-shift">My shift</label><select id="swap-shift" required></select></div>
+            <div><label for="swap-colleague">Colleague</label><select id="swap-colleague" required></select></div>
+          </div>
+          <label for="swap-reason">Reason (optional)</label>
+          <input id="swap-reason" maxlength="200">
+          <button type="submit">Send Swap Request</button>
+        </form>
+        <p id="swap-message" class="message" aria-live="polite"></p>
+      </section>
+      <section class="panel">
+        <h2>Requests Sent to Me</h2>
+        <div id="swaps-received" class="card-list"></div>
+      </section>
+      <section class="panel">
+        <h2>My Requests</h2>
+        <div id="swaps-sent" class="card-list"></div>
+      </section>
+    </div>
+
+    <div id="tab-swap-admin" class="tab-page hidden">
+      <section class="panel">
+        <h2>Uncovered Shifts</h2>
+        <div class="row week-picker">
+          <input id="uncovered-week" type="date" aria-label="Week">
+          <button type="button" id="uncovered-check">Check week</button>
+        </div>
+        <div id="uncovered-summary"></div>
+        <div id="uncovered-list" class="card-list"></div>
+      </section>
+      <section class="panel">
+        <h2>Swap Requests</h2>
+        <div class="row">
+          <div>
+            <label for="swap-status-filter">Status</label>
+            <select id="swap-status-filter">
+              <option value="PendingManager">Waiting for my approval</option>
+              <option value="">All</option>
+              <option value="PendingColleague">Waiting for colleague</option>
+              <option value="Approved">Approved</option>
+              <option value="Rejected">Rejected</option>
+              <option value="Declined">Declined</option>
+              <option value="Cancelled">Cancelled</option>
+            </select>
+          </div>
+        </div>
+        <p id="swap-admin-message" class="message" aria-live="polite"></p>
+        <div id="swap-admin-list" class="card-list"></div>
+      </section>
+    </div>
+  </section>
+</main>
+
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/app.js" defer></script>
+<script src="js/staff.js" defer></script>
+<script src="js/shifts.js" defer></script>
+<script src="js/swaps.js" defer></script>
 </body>
 </html>

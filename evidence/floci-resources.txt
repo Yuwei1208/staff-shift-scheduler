@@ -1,0 +1,139 @@
+# Floci resources for the Staff Shift Scheduler  (2026-11-28T14:05:59Z)
+
+## Account (Floci)
+000000000000
+
+## DynamoDB tables
+TABLENAMES	SchedulerAssignments
+TABLENAMES	SchedulerAvailability
+TABLENAMES	SchedulerJobRoles
+TABLENAMES	SchedulerSessions
+TABLENAMES	SchedulerShifts
+TABLENAMES	SchedulerSwapRequests
+TABLENAMES	SchedulerUsers
+
+## Item counts
+SchedulerUsers           4
+SchedulerJobRoles        3
+SchedulerAvailability    3
+SchedulerShifts          3
+SchedulerAssignments     2
+SchedulerSwapRequests    3
+
+## Lambda functions
+----------------------------------------------------------------------------------------------------------------------------
+|                                                       ListFunctions                                                      |
++----------------------------+-------------+------------------------+------------------------------------------------------+
+|  shift-scheduling-service  |  nodejs24.x |  lambda-shifts.handler |  arn:aws:iam::000000000000:role/shift-service-role   |
+|  shift-swap-service        |  nodejs24.x |  lambda-swaps.handler  |  arn:aws:iam::000000000000:role/swap-service-role    |
+|  staff-availability-service|  nodejs24.x |  lambda-staff.handler  |  arn:aws:iam::000000000000:role/staff-service-role   |
++----------------------------+-------------+------------------------+------------------------------------------------------+
+
+## Lambda environment variable NAMES (values hidden)
+staff-availability-service: NODE_ENV	SERVICE_NAME	CORS_ORIGINS	TURNSTILE_SECRET_KEY
+shift-scheduling-service: NODE_ENV	SERVICE_NAME	CORS_ORIGINS	TURNSTILE_SECRET_KEY
+shift-swap-service: NODE_ENV	SERVICE_NAME	CORS_ORIGINS	TURNSTILE_SECRET_KEY
+
+## IAM roles and their policy statements
+staff-service-role:
+   OwnTables	dynamodb:Scan,dynamodb:GetItem,dynamodb:PutItem,dynamodb:UpdateItem,dynamodb:DeleteItem
+   ReadScheduleBeforeDeleting	dynamodb:Scan,dynamodb:GetItem
+   WriteOwnLogs	logs:CreateLogGroup,logs:CreateLogStream,logs:PutLogEvents
+shift-service-role:
+   OwnTables	dynamodb:Scan,dynamodb:GetItem,dynamodb:PutItem,dynamodb:UpdateItem,dynamodb:DeleteItem
+   ReadStaffAndAvailability	dynamodb:Scan,dynamodb:GetItem
+   WriteOwnLogs	logs:CreateLogGroup,logs:CreateLogStream,logs:PutLogEvents
+swap-service-role:
+   OwnTable	dynamodb:Scan,dynamodb:GetItem,dynamodb:PutItem,dynamodb:UpdateItem
+   MoveAssignmentOnApproval	dynamodb:Scan,dynamodb:GetItem,dynamodb:UpdateItem
+   ReadShiftsStaffAndAvailability	dynamodb:Scan,dynamodb:GetItem
+   WriteOwnLogs	logs:CreateLogGroup,logs:CreateLogStream,logs:PutLogEvents
+
+## API Gateway
+----------------------------------------------------
+|                      GetApis                     |
++---------------------------+--------------+-------+
+|  shift-scheduler-http-api |  a5812909db  |  HTTP |
++---------------------------+--------------+-------+
+API_URL=http://a5812909db.execute-api.localhost.floci.io:4566
+
+## Integrations
+d207be38	AWS_PROXY	arn:aws:lambda:us-east-1:000000000000:function:shift-scheduling-service
+9dcf1937	AWS_PROXY	arn:aws:lambda:us-east-1:000000000000:function:shift-swap-service
+f725bbe4	AWS_PROXY	arn:aws:lambda:us-east-1:000000000000:function:staff-availability-service
+
+## Routes (52)
+DELETE /api/employees/{id}
+DELETE /api/job-roles/{name}
+DELETE /api/shifts/{id}/assignments/{assignmentId}
+GET /api/auth/me
+GET /api/availability
+GET /api/availability/coverage
+GET /api/availability/me
+GET /api/colleagues
+GET /api/coverage/uncovered
+GET /api/employees
+GET /api/health
+GET /api/job-roles
+GET /api/shifts
+GET /api/shifts/mine
+GET /api/swaps
+OPTIONS /api/auth/login
+OPTIONS /api/auth/logout
+OPTIONS /api/auth/me
+OPTIONS /api/availability
+OPTIONS /api/availability/coverage
+OPTIONS /api/availability/me
+OPTIONS /api/colleagues
+OPTIONS /api/coverage/uncovered
+OPTIONS /api/employees
+OPTIONS /api/employees/{id}
+OPTIONS /api/job-roles
+OPTIONS /api/job-roles/{name}
+OPTIONS /api/shifts
+OPTIONS /api/shifts/mine
+OPTIONS /api/shifts/{id}
+OPTIONS /api/shifts/{id}/assignments
+OPTIONS /api/shifts/{id}/assignments/{assignmentId}
+OPTIONS /api/shifts/{id}/cancel
+OPTIONS /api/swaps
+OPTIONS /api/swaps/{id}/cancel
+OPTIONS /api/swaps/{id}/decision
+OPTIONS /api/swaps/{id}/respond
+PATCH /api/job-roles/{name}
+PATCH /api/shifts/{id}/cancel
+PATCH /api/swaps/{id}/cancel
+PATCH /api/swaps/{id}/decision
+PATCH /api/swaps/{id}/respond
+POST /api/auth/login
+POST /api/auth/logout
+POST /api/employees
+POST /api/job-roles
+POST /api/shifts
+POST /api/shifts/{id}/assignments
+POST /api/swaps
+PUT /api/availability/me
+PUT /api/employees/{id}
+PUT /api/shifts/{id}
+
+## Stages
+$default
+
+## S3 website bucket
+2026-11-28 16:03:29       3647 css/style.css
+2026-11-28 16:03:28      11790 index.html
+2026-11-28 16:03:30       6840 js/app.js
+2026-11-28 16:03:30        673 js/config.js
+2026-11-28 16:03:30       9839 js/shifts.js
+2026-11-28 16:03:30      12124 js/staff.js
+2026-11-28 16:03:30       8394 js/swaps.js
+
+## CloudWatch log groups
+/aws/lambda/debug-echo	None
+/aws/lambda/shift-scheduling-service	14
+/aws/lambda/shift-swap-service	14
+/aws/lambda/smoke	None
+/aws/lambda/staff-availability-service	14
+
+## API Gateway stops unknown routes (Lambda never runs)
+DELETE http://a5812909db.execute-api.localhost.floci.io:4566/api/shifts -> {"message":"Not Found"}

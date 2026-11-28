@@ -1,0 +1,45 @@
+API_URL=http://a5812909db.execute-api.localhost.floci.io:4566
+
+>>> POST /api/auth/login   header X-Turnstile-Token, body {email, password}
+{"token":"<hidden>","expiresAt":"2026-11-28T22:06:20.411Z","user":{"userId":"8447f524-4fd8-413e-aaee-2bc9d382daaf","name":"Mona Manager","email":"manager@shiftscheduler.com","role":"manager","jobRoles":["Supervisor"],"createdAt":"2026-11-28T14:03:26.512Z"}}
+<<< HTTP 200
+
+>>> POST /api/auth/login   (no X-Turnstile-Token header)
+{"error":{"code":"BOT_CHECK_FAILED","message":"Bot check token is missing. Please complete the check."}}
+<<< HTTP 403
+
+>>> GET /api/employees?search=sara
+[{"userId":"17c8ed08-af9f-4366-8959-decc95d0aca8","name":"Sara Ahmed","email":"sara@shiftscheduler.com","role":"staff","jobRoles":["Cashier","Supervisor"],"createdAt":"2026-11-28T14:03:26.547Z"}]
+<<< HTTP 200
+
+>>> GET /api/employees
+{"error":{"code":"FORBIDDEN","message":"Only a manager can do this."}}
+<<< HTTP 403
+
+>>> POST /api/employees   body: {"name":"X","email":"bad","password":"123","role":"boss","jobRoles":[]}
+{"error":{"code":"VALIDATION_ERROR","message":"Name must contain between 2 and 60 characters."}}
+<<< HTTP 400
+
+>>> PUT /api/availability/me   body: {"slots":[{"day":"Mon","start":"09:00","end":"13:00"},{"day":"Mon","start":"12:00","end":"16:00"}]}
+{"error":{"code":"VALIDATION_ERROR","message":"Two time slots on Mon overlap."}}
+<<< HTTP 400
+
+>>> GET /api/availability/coverage?from=21&to=22
+{"fromHour":21,"toHour":22,"roles":[{"name":"Cashier","minHeadcount":2},{"name":"Stock","minHeadcount":1},{"name":"Supervisor","minHeadcount":1}],"grid":[{"day":"Mon","hour":21,"counts":{"Cashier":1,"Stock":0,"Supervisor":1}},{"day":"Tue","hour":21,"counts":{"Cashier":1,"Stock":0,"Supervisor":1}},{"day":"Wed","hour":21,"counts":{"Cashier":1,"Stock":0,"Supervisor":1}},{"day":"Thu","hour":21,"counts":{"Cashier":1,"Stock":0,"Supervisor":1}},{"day":"Fri","hour":21,"counts":{"Cashier":1,"Stock":0,"Supervisor":1}},{"day":"Sat","hour":21,"counts":{"Cashier":1,"Stock":0,"Supervisor":1}},{"day":"Sun","hour":21,"counts":{"Cashier":1,"Stock":0,"Supervisor":1}}],"gaps":[{"day":"Mon","hour":21,"role":"Cashier","available":1,"minimum":2,"level":"below-minimum"},{"day":"Mon","hour":21,"role":"Stock","available":0,"minimum":1,"level":"nobody"},{"day":"Tue","hour":21,"role":"Cashier","available":1,"minimum":2,"level":"below-minimum"},{"day":"Tue","hour":21,"role":"Stock","available":0,"minimum":1,"level":"nobody"},{"day":"Wed","hour":21,"role":"Cashier","available":1,"minimum":2,"level":"below-minimum"},{"day":"Wed","hour":21,"role":"Stock","available":0,"minimum":1,"level":"nobody"},{"day":"Thu","hour":21,"role":"Cashier","available":1,"minimum":2,"level":"below-minimum"},{"day":"Thu","hour":21,"role":"Stock","available":0,"minimum":1,"level":"nobody"},{"day":"Fri","hour":21,"role":"Cashier","available":1,"minimum":2,"level":"below-minimum"},{"day":"Fri","hour":21,"role":"Stock","available":0,"minimum":1,"level":"nobody"},{"day":"Sat","hour":21,"role":"Cashier","available":1,"minimum":2,"level":"below-minimum"},{"day":"Sat","hour":21,"role":"Stock","available":0,"minimum":1,"level":"nobody"},{"day":"Sun","hour":21,"role":"Cashier","available":1,"minimum":2,"level":"below-minimum"},{"day":"Sun","hour":21,"role":"Stock","available":0,"minimum":1,"level":"nobody"}],"missingAvailability":[{"userId":"8447f524-4fd8-413e-aaee-2bc9d382daaf","name":"Mona Manager","email":"manager@shiftscheduler.com"},{"userId":"d480e6db-3b33-4883-8c63-fc54e65667eb","name":"Laila Hassan","email":"laila@shiftscheduler.com"}]}
+<<< HTTP 200
+
+>>> GET /api/shifts?weekStart=2026-12-07
+{"weekStart":"2026-12-07","weekEnd":"2026-12-13","shifts":[{"shiftId":"5891f1fd-128e-41ad-bae9-2dd9cd68af4e","date":"2026-12-07","startTime":"09:00","endTime":"17:00","requirements":[{"role":"Cashier","count":2},{"role":"Supervisor","count":1}],"status":"Scheduled","createdBy":"8447f524-4fd8-413e-aaee-2bc9d382daaf","createdAt":"2026-11-28T14:03:49.535Z","staff":[{"assignmentId":"c4489629-c15d-4dcb-ab90-08d69c1097e6","userId":"17c8ed08-af9f-4366-8959-decc95d0aca8","name":"Sara Ahmed","jobRole":"Cashier"}],"roles":[{"role":"Cashier","required":2,"assigned":1,"missing":1},{"role":"Supervisor","required":1,"assigned":0,"missing":1}]}]}
+<<< HTTP 200
+
+>>> GET /api/swaps?status=Approved
+[{"swapId":"4f19185b-7b04-42dc-820f-23d1264d7697","assignmentId":"16bd64dc-0f4a-4cd9-b9aa-6f761ea11841","shiftId":"bc95c728-6181-4427-89e7-6b90e6168e06","jobRole":"Cashier","fromUserId":"f266ecb2-e1d9-4f03-bf62-aac66c50a6bb","toUserId":"17c8ed08-af9f-4366-8959-decc95d0aca8","reason":"Doctor appointment","status":"Approved","createdAt":"2026-11-28T14:05:22.572Z","updatedAt":"2026-11-28T14:05:22.669Z","colleagueAnsweredAt":"2026-11-28T14:05:22.626Z","decidedBy":"8447f524-4fd8-413e-aaee-2bc9d382daaf","fromName":"Omar Khaled","toName":"Sara Ahmed","shift":{"date":"2026-12-14","startTime":"09:00","endTime":"17:00","status":"Scheduled"}},{"swapId":"b62882b7-6e77-4999-b655-c139fa5e5bca","assignmentId":"c4489629-c15d-4dcb-ab90-08d69c1097e6","shiftId":"5891f1fd-128e-41ad-bae9-2dd9cd68af4e","jobRole":"Cashier","fromUserId":"f266ecb2-e1d9-4f03-bf62-aac66c50a6bb","toUserId":"17c8ed08-af9f-4366-8959-decc95d0aca8","reason":"Family event","status":"Approved","createdAt":"2026-11-28T14:04:29.201Z","updatedAt":"2026-11-28T14:04:51.601Z","colleagueAnsweredAt":"2026-11-28T14:04:40.054Z","decidedBy":"8447f524-4fd8-413e-aaee-2bc9d382daaf","fromName":"Omar Khaled","toName":"Sara Ahmed","shift":{"date":"2026-12-07","startTime":"09:00","endTime":"17:00","status":"Scheduled"}}]
+<<< HTTP 200
+
+>>> GET /api/coverage/uncovered?weekStart=2026-12-07
+{"weekStart":"2026-12-07","weekEnd":"2026-12-13","totalShifts":1,"uncoveredShifts":1,"missingPositions":2,"shifts":[{"shiftId":"5891f1fd-128e-41ad-bae9-2dd9cd68af4e","date":"2026-12-07","startTime":"09:00","endTime":"17:00","shortages":[{"role":"Cashier","required":2,"assigned":1,"missing":1},{"role":"Supervisor","required":1,"assigned":0,"missing":1}],"pendingSwaps":0}]}
+<<< HTTP 200
+
+>>> DELETE /api/shifts   (no such route in API Gateway)
+{"message":"Not Found"}
+<<< HTTP 404
