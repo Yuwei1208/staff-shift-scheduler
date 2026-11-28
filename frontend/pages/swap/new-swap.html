@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Request a swap · Staff Shift Scheduler</title>
+  <link rel="stylesheet" href="../../css/style.css">
+  <link rel="stylesheet" href="../../css/swap.css">
+</head>
+<body data-root="../..">
+  <header id="site-header"></header>
+  <main>
+    <h1>Request a swap</h1>
+    <p class="muted" id="who"></p>
+    <div id="message" class="message" hidden></div>
+    <form id="swap-form" class="card">
+      <label>Your shift ID
+        <input name="requesterShiftId" placeholder="shift_101" required>
+      </label>
+      <label>Colleague employee ID
+        <input name="colleagueId" placeholder="emp_002" required>
+      </label>
+      <label>Colleague shift ID
+        <input name="colleagueShiftId" placeholder="shift_202" required>
+      </label>
+      <label>Reason (optional)
+        <textarea name="reason" maxlength="200"></textarea>
+      </label>
+      <button type="submit">Send request</button>
+    </form>
+  </main>
+  <script src="../../js/config.js"></script>
+  <script src="../../js/api.js"></script>
+  <script src="../../js/nav.js"></script>
+  <script src="../../js/layout.js"></script>
+  <script src="../../js/swap/current-user.js"></script>
+  <script src="../../js/swap/new-swap.js"></script>
+</body>
+</html>

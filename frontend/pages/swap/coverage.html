@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shifts short of staff · Staff Shift Scheduler</title>
+  <link rel="stylesheet" href="../../css/style.css">
+  <link rel="stylesheet" href="../../css/swap.css">
+</head>
+<body data-root="../..">
+  <header id="site-header"></header>
+  <main>
+    <h1>Shifts short of staff</h1>
+    <p class="muted" id="who"></p>
+    <div id="message" class="message" hidden></div>
+    <form id="coverage-form" class="toolbar">
+      <label>Week starting
+        <input type="date" name="weekStart" required>
+      </label>
+      <button type="submit">Check</button>
+    </form>
+    <section id="content"></section>
+  </main>
+  <script src="../../js/config.js"></script>
+  <script src="../../js/api.js"></script>
+  <script src="../../js/nav.js"></script>
+  <script src="../../js/layout.js"></script>
+  <script src="../../js/swap/current-user.js"></script>
+  <script src="../../js/swap/coverage.js"></script>
+</body>
+</html>
