@@ -7,6 +7,7 @@ module.exports = {
   awsRegion: process.env.AWS_REGION || 'us-east-1',
   dynamoEndpoint: process.env.DYNAMODB_ENDPOINT || undefined,
   swapTable: process.env.SWAP_TABLE || 'SwapRequests',
+  useMocks: process.env.USE_MOCKS === 'true',
   corsOrigin: process.env.CORS_ORIGIN || '*',
   services: {
     staff: process.env.STAFF_SERVICE_URL,
