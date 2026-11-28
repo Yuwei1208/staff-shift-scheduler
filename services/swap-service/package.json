@@ -15,7 +15,8 @@
     "check-swap-flow": "node scripts/check-swap-flow.js",
     "check-coverage": "node scripts/check-coverage.js",
     "check-api": "node scripts/check-api.js",
-    "deploy": "node scripts/deploy.js"
+    "deploy": "node scripts/deploy.js",
+    "test-deployed": "node scripts/test-deployed.js"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1178.0",
