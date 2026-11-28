@@ -182,12 +182,12 @@ async function loadUncovered() {
   const result = await apiRequest(`/api/coverage/uncovered?weekStart=${uncoveredWeek.value || todayString()}`);
   const summary = document.querySelector('#uncovered-summary');
   summary.replaceChildren(el('p',
-    `Week ${niceDate(result.weekStart)} to ${niceDate(result.weekEnd)}: ${result.uncoveredCount} of ${result.totalShifts} shift(s) are short, ${result.missingPositions} position(s) missing.`,
+    `Week ${niceDate(result.weekStart)} to ${niceDate(result.weekEnd)}: ${result.uncoveredCount} of ${result.totalShifts} shift(s) are short.`,
     result.uncoveredCount > 0 ? 'message error' : 'message success'));
 
   const list = document.querySelector('#uncovered-list');
   list.replaceChildren();
-  result.shifts.forEach((shift) => {
+  result.uncoveredShifts.forEach((shift) => {
     const card = el('article', null, 'card warning');
     card.append(el('h3', `${niceDate(shift.date)}  ${shift.startTime} - ${shift.endTime}`));
     shift.gaps.forEach((gap) => card.append(el('p', `${gap.jobRole}: ${gap.assigned} of ${gap.required} assigned, ${gap.missing} missing`)));

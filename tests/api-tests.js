@@ -200,7 +200,7 @@ async function main() {
 
   await check('W01', W, 'Flag uncovered shifts for the test week', 200, 'Monday shift short: Cashier, Supervisor, Stock',
     () => call('GET', `/api/coverage/uncovered?weekStart=${monday}`, { token: manager }),
-    (r) => r.body.shifts.some((s) => s.shiftId === shiftId && s.gaps.length === 3));
+    (r) => r.body.uncoveredShifts.some((s) => s.shiftId === shiftId && s.gaps.length === 3));
 
   // Sara needs her own shift (Tuesday) so Omar has something to take in exchange
   const saraShift = await call('POST', '/api/shifts', { token: manager, body: { date: tuesday, startTime: '09:00', endTime: '17:00', requirements: [{ role: 'Cashier', count: 1 }] } });
@@ -262,7 +262,7 @@ async function main() {
     () => call('PATCH', `/api/swaps/${swap3.body.swapId}/respond`, { token: omar, body: { decision: 'DECLINE' } }), (r) => r.body.status === 'DECLINED');
   await check('W23', W, 'Uncovered shifts after the swap', 200, 'same missing positions as W01 (an exchange keeps the staff per role)',
     () => call('GET', `/api/coverage/uncovered?weekStart=${monday}`, { token: manager }),
-    (r) => { const s = r.body.shifts.find((x) => x.shiftId === shiftId); return s && s.gaps.length === 3 && s.gaps.find((g) => g.jobRole === 'Cashier').missing === 1; });
+    (r) => { const s = r.body.uncoveredShifts.find((x) => x.shiftId === shiftId); return s && s.gaps.length === 3 && s.gaps.find((g) => g.jobRole === 'Cashier').missing === 1; });
 
   const nourAssign = await call('POST', `/api/shifts/${shiftId}/assignments`, { token: manager, body: { userId: created.body.userId, jobRole: 'Cashier' } });
 
