@@ -22,7 +22,7 @@ function requireLogin(req, res, next) {
 function requireRole(role) {
   return (req, res, next) => {
     if (req.user.role !== role) {
-      throw new HttpError(403, `Only a ${role} can do this`);
+        throw new HttpError(403, `Only ${role}s can do this`);
     }
     next();
   };
