@@ -10,7 +10,8 @@
     "create-table": "node scripts/create-table.js",
     "make-tokens": "node scripts/make-tokens.js",
     "check-clients": "node scripts/check-clients.js",
-    "check-repository": "node scripts/check-repository.js"
+    "check-repository": "node scripts/check-repository.js",
+    "check-request-swap": "node scripts/check-request-swap.js"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1178.0",
