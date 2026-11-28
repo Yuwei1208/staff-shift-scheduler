@@ -200,54 +200,71 @@ async function main() {
 
   await check('W01', W, 'Flag uncovered shifts for the test week', 200, 'Monday shift short: Cashier, Supervisor, Stock',
     () => call('GET', `/api/coverage/uncovered?weekStart=${monday}`, { token: manager }),
-    (r) => r.body.shifts.some((s) => s.shiftId === shiftId && s.shortages.length === 3));
-  const assignmentId = omarAssign.body.assignmentId;
-  await check('W02', W, 'Request swap with missing colleague', 400, 'VALIDATION_ERROR',
-    () => call('POST', '/api/swaps', { token: omar, body: { assignmentId } }));
-  await check('W03', W, 'Sara requests a swap of Omar\'s shift', 403, 'FORBIDDEN (not her shift)',
-    () => call('POST', '/api/swaps', { token: sara, body: { assignmentId, toUserId: id('laila@shiftscheduler.com') } }));
-  await check('W04', W, 'Request swap to Laila (not available)', 400, 'SWAP_NOT_ALLOWED',
-    () => call('POST', '/api/swaps', { token: omar, body: { assignmentId, toUserId: id('laila@shiftscheduler.com') } }));
-  await check('W05', W, 'Request swap of an assignment that does not exist', 404, 'ASSIGNMENT_NOT_FOUND',
-    () => call('POST', '/api/swaps', { token: omar, body: { assignmentId: 'nothing', toUserId: id('sara@shiftscheduler.com') } }));
-  const swap = await check('W06', W, 'Omar asks Sara to take his shift', 201, 'status PendingColleague',
-    () => call('POST', '/api/swaps', { token: omar, body: { assignmentId, toUserId: id('sara@shiftscheduler.com'), reason: 'Doctor appointment' } }),
-    (r) => r.body.status === 'PendingColleague');
+    (r) => r.body.uncoveredShifts.some((s) => s.shiftId === shiftId && s.gaps.length === 3));
+
+  // Sara needs her own shift (Tuesday) so Omar has something to take in exchange
+  const saraShift = await call('POST', '/api/shifts', { token: manager, body: { date: tuesday, startTime: '09:00', endTime: '17:00', requirements: [{ role: 'Cashier', count: 1 }] } });
+  const saraShiftId = saraShift.body.shiftId;
+  await call('POST', `/api/shifts/${saraShiftId}/assignments`, { token: manager, body: { userId: id('sara@shiftscheduler.com'), jobRole: 'Cashier' } });
+  const omarOffer = { requesterShiftId: shiftId, colleagueId: id('sara@shiftscheduler.com'), colleagueShiftId: saraShiftId };
+
+  await check('W02', W, 'Request swap without colleagueShiftId', 400, 'VALIDATION_ERROR',
+    () => call('POST', '/api/swaps', { token: omar, body: { requesterShiftId: shiftId, colleagueId: id('sara@shiftscheduler.com') } }));
+  await check('W03', W, 'Sara offers Omar\'s Monday shift as if it were hers', 409, 'SWAP_NOT_ALLOWED (not assigned)',
+    () => call('POST', '/api/swaps', { token: sara, body: { requesterShiftId: shiftId, colleagueId: id('omar@shiftscheduler.com'), colleagueShiftId: saraShiftId } }),
+    (r) => r.body.error.message.includes('is not assigned'));
+  await check('W04', W, 'Request a swap with yourself', 400, 'VALIDATION_ERROR',
+    () => call('POST', '/api/swaps', { token: omar, body: { requesterShiftId: shiftId, colleagueId: id('omar@shiftscheduler.com'), colleagueShiftId: saraShiftId } }));
+  await check('W05', W, 'Request a swap for a shift that does not exist', 404, 'SHIFT_NOT_FOUND',
+    () => call('POST', '/api/swaps', { token: omar, body: { ...omarOffer, colleagueShiftId: 'no-such-shift' } }));
+  await check('W06', W, 'Omar loads Sara\'s shifts for the swap form', 200, 'Sara\'s Tuesday shift listed',
+    () => call('GET', `/api/swaps/options?colleagueId=${id('sara@shiftscheduler.com')}&weekStart=${monday}`, { token: omar }),
+    (r) => r.body.shifts.some((s) => s.shiftId === saraShiftId));
+  const swap = await check('W07', W, 'Omar offers his Monday shift for Sara\'s Tuesday shift', 201, 'status PENDING',
+    () => call('POST', '/api/swaps', { token: omar, body: { ...omarOffer, reason: 'Doctor appointment' } }),
+    (r) => r.body.status === 'PENDING');
   const swapId = swap.body.swapId;
-  await check('W07', W, 'Second request for the same shift while pending', 400, 'SWAP_ALREADY_PENDING',
-    () => call('POST', '/api/swaps', { token: omar, body: { assignmentId, toUserId: id('sara@shiftscheduler.com') } }));
-  await check('W08', W, 'Manager approves before the colleague accepted', 400, 'INVALID_STATUS',
-    () => call('PATCH', `/api/swaps/${swapId}/decision`, { token: manager, body: { decision: 'approve' } }));
-  await check('W09', W, 'Laila answers a request that was not sent to her', 403, 'FORBIDDEN',
-    () => call('PATCH', `/api/swaps/${swapId}/respond`, { token: laila, body: { decision: 'accept' } }));
-  await check('W10', W, 'Sara answers with an invalid decision "maybe"', 400, 'VALIDATION_ERROR',
-    () => call('PATCH', `/api/swaps/${swapId}/respond`, { token: sara, body: { decision: 'maybe' } }));
-  await check('W11', W, 'Sara accepts the request', 200, 'status PendingManager',
-    () => call('PATCH', `/api/swaps/${swapId}/respond`, { token: sara, body: { decision: 'accept' } }), (r) => r.body.status === 'PendingManager');
-  await check('W12', W, 'Staff user tries to approve as manager', 403, 'FORBIDDEN',
-    () => call('PATCH', `/api/swaps/${swapId}/decision`, { token: sara, body: { decision: 'approve' } }));
-  await check('W13', W, 'Manager lists requests waiting for approval', 200, 'contains the swap',
-    () => call('GET', '/api/swaps?status=PendingManager', { token: manager }), (r) => r.body.some((s) => s.swapId === swapId));
-  await check('W14', W, 'Manager approves the swap', 200, 'Approved + assignment moved to Sara',
-    () => call('PATCH', `/api/swaps/${swapId}/decision`, { token: manager, body: { decision: 'approve' } }),
-    (r) => r.body.status === 'Approved' && r.body.assignment.userId === id('sara@shiftscheduler.com'));
-  await check('W15', E, 'Schedule updated automatically: Sara now has the shift', 200, 'shift in Sara\'s list',
-    () => call('GET', `/api/shifts/mine?weekStart=${monday}`, { token: sara }), (r) => r.body.shifts.some((s) => s.shiftId === shiftId));
-  await check('W16', E, 'Schedule updated automatically: Omar no longer has it', 200, 'shift not in Omar\'s list',
-    () => call('GET', `/api/shifts/mine?weekStart=${monday}`, { token: omar }), (r) => !r.body.shifts.some((s) => s.shiftId === shiftId));
-  await check('W17', W, 'Approve the same swap twice', 400, 'INVALID_STATUS',
-    () => call('PATCH', `/api/swaps/${swapId}/decision`, { token: manager, body: { decision: 'approve' } }));
-  await check('W18', W, 'Respond to a swap that does not exist', 404, 'SWAP_NOT_FOUND',
-    () => call('PATCH', '/api/swaps/no-such-swap/respond', { token: sara, body: { decision: 'accept' } }));
-  await check('W19', W, 'List swaps with an invalid status filter', 400, 'VALIDATION_ERROR', () => call('GET', '/api/swaps?status=Deleted', { token: manager }));
+  await check('W08', W, 'Second request using Omar\'s Monday shift while the first is open', 409, 'SWAP_ALREADY_OPEN',
+    () => call('POST', '/api/swaps', { token: omar, body: omarOffer }));
+  await check('W09', W, 'Manager approves before Sara has accepted', 409, 'INVALID_STATUS',
+    () => call('PATCH', `/api/swaps/${swapId}/decision`, { token: manager, body: { decision: 'APPROVE' } }));
+  await check('W10', W, 'Laila answers a request that was not sent to her', 403, 'FORBIDDEN',
+    () => call('PATCH', `/api/swaps/${swapId}/respond`, { token: laila, body: { decision: 'ACCEPT' } }));
+  await check('W11', W, 'Sara answers with an invalid decision "MAYBE"', 400, 'VALIDATION_ERROR',
+    () => call('PATCH', `/api/swaps/${swapId}/respond`, { token: sara, body: { decision: 'MAYBE' } }));
+  await check('W12', W, 'Sara accepts the request', 200, 'status ACCEPTED',
+    () => call('PATCH', `/api/swaps/${swapId}/respond`, { token: sara, body: { decision: 'ACCEPT' } }), (r) => r.body.status === 'ACCEPTED');
+  await check('W13', W, 'Staff user tries to approve as manager', 403, 'FORBIDDEN',
+    () => call('PATCH', `/api/swaps/${swapId}/decision`, { token: sara, body: { decision: 'APPROVE' } }));
+  await check('W14', W, 'Manager lists accepted requests', 200, 'contains the swap',
+    () => call('GET', '/api/swaps?status=ACCEPTED', { token: manager }), (r) => r.body.some((s) => s.swapId === swapId));
+  await check('W15', W, 'Manager approves the swap', 200, 'rules checked again, status APPROVED',
+    () => call('PATCH', `/api/swaps/${swapId}/decision`, { token: manager, body: { decision: 'APPROVE' } }),
+    (r) => r.body.status === 'APPROVED');
+  await check('W16', E, 'Schedule updated: Sara now has the Monday shift', 200, 'Monday shift in Sara\'s list',
+    () => call('GET', `/api/shifts/mine?weekStart=${monday}`, { token: sara }),
+    (r) => r.body.shifts.some((s) => s.shiftId === shiftId) && !r.body.shifts.some((s) => s.shiftId === saraShiftId));
+  await check('W17', E, 'Schedule updated: Omar now has Sara\'s Tuesday shift', 200, 'Tuesday shift in Omar\'s list, Monday gone',
+    () => call('GET', `/api/shifts/mine?weekStart=${monday}`, { token: omar }),
+    (r) => r.body.shifts.some((s) => s.shiftId === saraShiftId) && !r.body.shifts.some((s) => s.shiftId === shiftId));
+  await check('W18', W, 'Approve the same request a second time', 409, 'INVALID_STATUS',
+    () => call('PATCH', `/api/swaps/${swapId}/decision`, { token: manager, body: { decision: 'APPROVE' } }));
+  await check('W19', W, 'Respond to a swap that does not exist', 404, 'SWAP_NOT_FOUND',
+    () => call('PATCH', '/api/swaps/no-such-swap/respond', { token: sara, body: { decision: 'ACCEPT' } }));
+  await check('W20', W, 'List swaps with an invalid status filter', 400, 'VALIDATION_ERROR', () => call('GET', '/api/swaps?status=Deleted', { token: manager }));
+
+  const saraOffer = { requesterShiftId: shiftId, colleagueId: id('omar@shiftscheduler.com'), colleagueShiftId: saraShiftId };
+  const swap2 = await call('POST', '/api/swaps', { token: sara, body: saraOffer });
+  await check('W21', W, 'Requester withdraws a new pending request', 200, 'status WITHDRAWN',
+    () => call('PATCH', `/api/swaps/${swap2.body.swapId}/cancel`, { token: sara }), (r) => r.body.status === 'WITHDRAWN');
+  const swap3 = await call('POST', '/api/swaps', { token: sara, body: saraOffer });
+  await check('W22', W, 'Colleague declines a request', 200, 'status DECLINED',
+    () => call('PATCH', `/api/swaps/${swap3.body.swapId}/respond`, { token: omar, body: { decision: 'DECLINE' } }), (r) => r.body.status === 'DECLINED');
+  await check('W23', W, 'Uncovered shifts after the swap', 200, 'same missing positions as W01 (an exchange keeps the staff per role)',
+    () => call('GET', `/api/coverage/uncovered?weekStart=${monday}`, { token: manager }),
+    (r) => { const s = r.body.uncoveredShifts.find((x) => x.shiftId === shiftId); return s && s.gaps.length === 3 && s.gaps.find((g) => g.jobRole === 'Cashier').missing === 1; });
 
   const nourAssign = await call('POST', `/api/shifts/${shiftId}/assignments`, { token: manager, body: { userId: created.body.userId, jobRole: 'Cashier' } });
-  const swap2 = await call('POST', '/api/swaps', { token: nour, body: { assignmentId: nourAssign.body.assignmentId, toUserId: id('omar@shiftscheduler.com') } });
-  await check('W20', W, 'Colleague declines a request', 200, 'status Declined',
-    () => call('PATCH', `/api/swaps/${swap2.body.swapId}/respond`, { token: omar, body: { decision: 'decline' } }), (r) => r.body.status === 'Declined');
-  await check('W21', W, 'Uncovered shifts after filling Cashier positions', 200, 'Cashier no longer short (Supervisor, Stock still short)',
-    () => call('GET', `/api/coverage/uncovered?weekStart=${monday}`, { token: manager }),
-    (r) => { const s = r.body.shifts.find((x) => x.shiftId === shiftId); return s && !s.shortages.some((x) => x.role === 'Cashier') && s.shortages.length === 2; });
 
   await check('G01', E, 'Unknown method/route DELETE /api/shifts', 404, 'stopped by API Gateway or ROUTE_NOT_FOUND',
     () => call('DELETE', '/api/shifts', { token: manager }));

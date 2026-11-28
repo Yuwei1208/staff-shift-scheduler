@@ -177,12 +177,13 @@
 
     <div id="tab-my-swaps" class="tab-page hidden">
       <section class="panel">
-        <h2>Ask a Colleague to Take a Shift</h2>
+        <h2>Swap a Shift with a Colleague</h2>
         <form id="swap-form">
           <div class="row">
             <div><label for="swap-week">Week</label><input id="swap-week" type="date"></div>
             <div><label for="swap-shift">My shift</label><select id="swap-shift" required></select></div>
             <div><label for="swap-colleague">Colleague</label><select id="swap-colleague" required></select></div>
+            <div><label for="swap-colleague-shift">Their shift</label><select id="swap-colleague-shift" required></select></div>
           </div>
           <label for="swap-reason">Reason (optional)</label>
           <input id="swap-reason" maxlength="200">
@@ -216,13 +217,13 @@
           <div>
             <label for="swap-status-filter">Status</label>
             <select id="swap-status-filter">
-              <option value="PendingManager">Waiting for my approval</option>
+              <option value="ACCEPTED">Waiting for my approval</option>
               <option value="">All</option>
-              <option value="PendingColleague">Waiting for colleague</option>
-              <option value="Approved">Approved</option>
-              <option value="Rejected">Rejected</option>
-              <option value="Declined">Declined</option>
-              <option value="Cancelled">Cancelled</option>
+              <option value="PENDING">Waiting for colleague</option>
+              <option value="APPROVED">Approved</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="DECLINED">Declined</option>
+              <option value="WITHDRAWN">Withdrawn</option>
             </select>
           </div>
         </div>

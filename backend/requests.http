@@ -39,5 +39,5 @@ GET {{baseUrl}}/api/coverage/uncovered?weekStart=2026-12-07
 Authorization: Bearer {{token}}
 
 ### Shift Swap & Coverage: swaps waiting for the manager
-GET {{baseUrl}}/api/swaps?status=PendingManager
+GET {{baseUrl}}/api/swaps?status=ACCEPTED
 Authorization: Bearer {{token}}
