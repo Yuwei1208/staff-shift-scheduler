@@ -60,8 +60,8 @@ function summary(data) {
     const holidays = data.holidays.map((holiday) => `${holiday.date} ${holiday.name}`).join(', ');
     return `${data.uncoveredCount} shift(s) short of staff${holidays ? `, holiday: ${holidays}` : ''}`;
   }
-    if (data.withdrawn) return 'withdrawn';
-    return data.status || '';
+  if (data.withdrawn) return 'withdrawn';
+  return data.status || '';
 }
 
 async function test(id, scenario, expectedStatus, request) {
