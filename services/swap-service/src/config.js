@@ -6,6 +6,7 @@ module.exports = {
   jwtSecret: process.env.JWT_SECRET,
   awsRegion: process.env.AWS_REGION || 'us-east-1',
   dynamoEndpoint: process.env.DYNAMODB_ENDPOINT || undefined,
+  swapTable: process.env.SWAP_TABLE || 'SwapRequests',
   corsOrigin: process.env.CORS_ORIGIN || '*',
   services: {
     staff: process.env.STAFF_SERVICE_URL,
