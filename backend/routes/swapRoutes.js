@@ -6,9 +6,11 @@ const { requireJson } = require('../utils/http');
 const router = express.Router();
 const manager = [requireLogin, requireRole('manager')];
 
-router.post('/api/swaps', requireLogin, requireJson, controller.requestSwap);
+// only staff ask for swaps, the manager only decides
+router.post('/api/swaps', requireLogin, requireRole('staff'), requireJson, controller.requestSwap);
 router.get('/api/swaps', requireLogin, controller.listSwaps);
-router.patch('/api/swaps/:id/cancel', requireLogin, controller.cancelSwap);
+router.get('/api/swaps/options', requireLogin, controller.swapOptions);
+router.patch('/api/swaps/:id/cancel', requireLogin, controller.withdrawSwap);
 
 router.patch('/api/swaps/:id/respond', requireLogin, requireJson, controller.respondToSwap);
 router.patch('/api/swaps/:id/decision', manager, requireJson, controller.decideSwap);

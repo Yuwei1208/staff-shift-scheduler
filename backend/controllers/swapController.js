@@ -1,170 +1,220 @@
 const swapService = require('../services/swapService');
 const shiftService = require('../services/shiftService');
 const staffService = require('../services/staffService');
+const { checkSwap, hasStarted } = require('../services/swapRules');
+const { findUncoveredShifts } = require('../services/coverageService');
 const { sendError } = require('../utils/http');
-const { isValidDate, today, mondayOf } = require('../utils/time');
+const { isValidDate, today, mondayOf, addDays } = require('../utils/time');
 
-async function describeSwaps(swaps) {
-  const users = await staffService.listUsers();
-  const names = {};
-  users.forEach((user) => { names[user.userId] = user.name; });
-  const result = [];
-  for (const swap of swaps) {
-    const shift = await shiftService.getShift(swap.shiftId);
-    result.push({
-      ...swap,
-      fromName: names[swap.fromUserId] || 'Removed employee',
-      toName: names[swap.toUserId] || 'Removed employee',
-      shift: shift ? { date: shift.date, startTime: shift.startTime, endTime: shift.endTime, status: shift.status } : null
-    });
-  }
-  return result;
+function text(value) {
+  return typeof value === 'string' ? value.trim() : '';
 }
 
+function shiftSummary(shift, assignment) {
+  return { date: shift.date, startTime: shift.startTime, endTime: shift.endTime, jobRole: assignment.jobRole };
+}
+
+// errors from swapRules carry their own status and code, anything else is a real 500
+function fail(error, res, next) {
+  if (error.status) return sendError(res, error.status, error.code, error.message);
+  return next(error);
+}
+
+function changedMeanwhile(res) {
+  return sendError(res, 409, 'INVALID_STATUS', 'This request was changed at the same time. Reload and try again.');
+}
+
+// POST /api/swaps (staff only)
+// body: requesterShiftId, colleagueId, colleagueShiftId, reason (optional)
 async function requestSwap(req, res, next) {
   try {
-    const { assignmentId, toUserId } = req.body;
-    const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
-    if (typeof assignmentId !== 'string' || assignmentId === '' || typeof toUserId !== 'string' || toUserId === '') {
-      return sendError(res, 400, 'VALIDATION_ERROR', 'Choose one of your shifts and a colleague.');
+    const requesterShiftId = text(req.body.requesterShiftId);
+    const colleagueId = text(req.body.colleagueId);
+    const colleagueShiftId = text(req.body.colleagueShiftId);
+    // the reason is optional, I just cut it at 200 characters
+    const reason = text(req.body.reason).slice(0, 200);
+    if (!requesterShiftId || !colleagueId || !colleagueShiftId) {
+      return sendError(res, 400, 'VALIDATION_ERROR', 'requesterShiftId, colleagueId and colleagueShiftId are required.');
     }
-    if (reason.length > 200) {
-      return sendError(res, 400, 'VALIDATION_ERROR', 'Reason must be at most 200 characters.');
+    if (colleagueId === req.user.userId) return sendError(res, 400, 'VALIDATION_ERROR', 'You cannot swap with yourself.');
+    if (requesterShiftId === colleagueShiftId) return sendError(res, 400, 'VALIDATION_ERROR', 'The two shifts must be different.');
+
+    const keys = { requesterId: req.user.userId, requesterShiftId, colleagueId, colleagueShiftId };
+    // throws 404/409 with the exact rule that failed
+    const checked = await checkSwap(keys);
+
+    // one assignment can only be in one open request, otherwise two swaps could fight over the same shift
+    const taken = [checked.requesterAssignment.assignmentId, checked.colleagueAssignment.assignmentId];
+    const alreadyOpen = (await swapService.listSwaps()).some((swap) => swapService.OPEN_STATUSES.includes(swap.status)
+      && (taken.includes(swap.requesterAssignmentId) || taken.includes(swap.colleagueAssignmentId)));
+    if (alreadyOpen) {
+      return sendError(res, 409, 'SWAP_ALREADY_OPEN', 'There is already an open swap request for one of these shifts.');
     }
 
-    const assignment = await shiftService.getAssignment(assignmentId);
-    if (!assignment) return sendError(res, 404, 'ASSIGNMENT_NOT_FOUND', 'Shift assignment not found.');
-    if (assignment.userId !== req.user.userId) {
-      return sendError(res, 403, 'FORBIDDEN', 'You can only swap your own shifts.');
-    }
-    const shift = await shiftService.getShift(assignment.shiftId);
-    if (!shift || shift.status !== 'Scheduled') return sendError(res, 400, 'SHIFT_CANCELLED', 'This shift has been cancelled.');
-    if (shift.date < today()) return sendError(res, 400, 'VALIDATION_ERROR', 'Past shifts cannot be swapped.');
-
-    if (toUserId === req.user.userId) return sendError(res, 400, 'VALIDATION_ERROR', 'Choose a colleague, not yourself.');
-    const colleague = await staffService.getUser(toUserId);
-    if (!colleague) return sendError(res, 404, 'EMPLOYEE_NOT_FOUND', 'Colleague not found.');
-
-    const existing = (await swapService.listSwaps())
-      .find((swap) => swap.assignmentId === assignmentId && swapService.PENDING.includes(swap.status));
-    if (existing) return sendError(res, 400, 'SWAP_ALREADY_PENDING', 'There is already a pending swap request for this shift.');
-
-    const problem = await shiftService.checkEligibility(colleague, shift, assignment.jobRole, { skipHeadcount: true });
-    if (problem) return sendError(res, 400, 'SWAP_NOT_ALLOWED', problem);
-
+    // names and a short copy of both shifts are saved on the request,
+    // so the list pages don't need extra lookups for every row
     const swap = await swapService.createSwap({
-      assignmentId,
-      shiftId: shift.shiftId,
-      jobRole: assignment.jobRole,
-      fromUserId: req.user.userId,
-      toUserId,
+      ...keys,
+      requesterAssignmentId: checked.requesterAssignment.assignmentId,
+      colleagueAssignmentId: checked.colleagueAssignment.assignmentId,
+      requesterName: checked.requester.name,
+      colleagueName: checked.colleague.name,
+      requesterShift: shiftSummary(checked.requesterShift, checked.requesterAssignment),
+      colleagueShift: shiftSummary(checked.colleagueShift, checked.colleagueAssignment),
       reason
     });
     res.status(201).json(swap);
   } catch (error) {
-    next(error);
+    fail(error, res, next);
   }
 }
 
+// GET /api/swaps/options?colleagueId=...&weekStart=...
+// fills the "their shift" dropdown: the colleague's shifts in that week that haven't started
+async function swapOptions(req, res, next) {
+  try {
+    const colleagueId = text(req.query.colleagueId);
+    const date = req.query.weekStart || today();
+    if (!colleagueId) return sendError(res, 400, 'VALIDATION_ERROR', 'colleagueId is required.');
+    if (!isValidDate(date)) return sendError(res, 400, 'VALIDATION_ERROR', 'weekStart must be a date in the format YYYY-MM-DD.');
+    if (colleagueId === req.user.userId) return sendError(res, 400, 'VALIDATION_ERROR', 'You cannot swap with yourself.');
+    const colleague = await staffService.getUser(colleagueId);
+    if (!colleague) return sendError(res, 404, 'EMPLOYEE_NOT_FOUND', 'Colleague not found.');
+
+    const weekStart = mondayOf(date);
+    const weekEnd = addDays(weekStart, 6);
+    const shifts = [];
+    for (const assignment of await shiftService.listAssignmentsForUser(colleagueId)) {
+      const shift = await shiftService.getShift(assignment.shiftId);
+      if (shift && shift.status === 'Scheduled' && shift.date >= weekStart && shift.date <= weekEnd && !hasStarted(shift)) {
+        shifts.push({ shiftId: shift.shiftId, ...shiftSummary(shift, assignment) });
+      }
+    }
+    shifts.sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
+    res.status(200).json({ colleagueId, name: colleague.name, weekStart, weekEnd, shifts });
+  } catch (error) {
+    fail(error, res, next);
+  }
+}
+
+// GET /api/swaps?status=...&employeeId=...
+// a manager sees everything, staff only see requests where they are one of the two people
 async function listSwaps(req, res, next) {
   try {
-    const status = req.query.status;
+    const { status, employeeId } = req.query;
     if (status !== undefined && !swapService.STATUSES.includes(status)) {
-      return sendError(res, 400, 'VALIDATION_ERROR', `Status must be one of: ${swapService.STATUSES.join(', ')}.`);
+      return sendError(res, 400, 'VALIDATION_ERROR', `status must be one of ${swapService.STATUSES.join(', ')}.`);
     }
-    let swaps = await swapService.listSwaps();
-    if (req.user.role !== 'manager') {
-      swaps = swaps.filter((swap) => swap.fromUserId === req.user.userId || swap.toUserId === req.user.userId);
+    if (req.user.role !== 'manager' && employeeId && employeeId !== req.user.userId) {
+      return sendError(res, 403, 'FORBIDDEN', 'You can only see your own swap requests.');
     }
-    if (status) swaps = swaps.filter((swap) => swap.status === status);
-    res.status(200).json(await describeSwaps(swaps));
+    const onlyFor = req.user.role === 'manager' ? employeeId : req.user.userId;
+    const swaps = (await swapService.listSwaps()).filter((swap) => (!status || swap.status === status)
+      && (!onlyFor || swap.requesterId === onlyFor || swap.colleagueId === onlyFor));
+    res.status(200).json(swaps);
   } catch (error) {
-    next(error);
+    fail(error, res, next);
   }
 }
 
-async function cancelSwap(req, res, next) {
+// PATCH /api/swaps/:id/cancel
+// not deleted, it stays as WITHDRAWN so there is still a history
+async function withdrawSwap(req, res, next) {
   try {
     const swap = await swapService.getSwap(req.params.id);
     if (!swap) return sendError(res, 404, 'SWAP_NOT_FOUND', 'Swap request not found.');
-    if (swap.fromUserId !== req.user.userId) return sendError(res, 403, 'FORBIDDEN', 'Only the person who asked can cancel this request.');
-    if (!swapService.PENDING.includes(swap.status)) return sendError(res, 400, 'INVALID_STATUS', `This request is already ${swap.status}.`);
-    const updated = await swapService.changeStatus(swap.swapId, swap.status, 'Cancelled');
-    if (!updated) return sendError(res, 400, 'INVALID_STATUS', 'This request was changed by someone else. Reload the page.');
+    if (swap.requesterId !== req.user.userId) {
+      return sendError(res, 403, 'FORBIDDEN', 'Only the person who asked can withdraw this request.');
+    }
+    const updated = await swapService.changeStatus(swap.swapId, swapService.OPEN_STATUSES, 'WITHDRAWN',
+      { withdrawnAt: new Date().toISOString() });
+    if (!updated) return sendError(res, 409, 'INVALID_STATUS', `This request is already ${swap.status} and cannot be withdrawn.`);
     res.status(200).json(updated);
   } catch (error) {
-    next(error);
+    fail(error, res, next);
   }
 }
 
+// PATCH /api/swaps/:id/respond  { decision: ACCEPT | DECLINE }
+// only the colleague who was asked, and only while it is PENDING
 async function respondToSwap(req, res, next) {
   try {
     const { decision } = req.body;
-    if (decision !== 'accept' && decision !== 'decline') {
-      return sendError(res, 400, 'VALIDATION_ERROR', 'Decision must be accept or decline.');
+    if (decision !== 'ACCEPT' && decision !== 'DECLINE') {
+      return sendError(res, 400, 'VALIDATION_ERROR', 'decision must be ACCEPT or DECLINE.');
     }
     const swap = await swapService.getSwap(req.params.id);
     if (!swap) return sendError(res, 404, 'SWAP_NOT_FOUND', 'Swap request not found.');
-    if (swap.toUserId !== req.user.userId) return sendError(res, 403, 'FORBIDDEN', 'Only the colleague who was asked can answer.');
-    if (swap.status !== 'PendingColleague') return sendError(res, 400, 'INVALID_STATUS', `This request is already ${swap.status}.`);
+    if (swap.colleagueId !== req.user.userId) {
+      return sendError(res, 403, 'FORBIDDEN', 'Only the colleague who was asked can respond.');
+    }
+    if (swap.status !== 'PENDING') return sendError(res, 409, 'INVALID_STATUS', `This request is already ${swap.status}.`);
 
-    const newStatus = decision === 'accept' ? 'PendingManager' : 'Declined';
-    const updated = await swapService.changeStatus(swap.swapId, 'PendingColleague', newStatus, { colleagueAnsweredAt: new Date().toISOString() });
-    if (!updated) return sendError(res, 400, 'INVALID_STATUS', 'This request was changed by someone else. Reload the page.');
+    const updated = await swapService.changeStatus(swap.swapId, ['PENDING'], decision === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED',
+      { respondedAt: new Date().toISOString() });
+    if (!updated) return changedMeanwhile(res);
     res.status(200).json(updated);
   } catch (error) {
-    next(error);
+    fail(error, res, next);
   }
 }
 
+// reassign() only moves an assignment if it still belongs to the expected person.
+// If the second move fails I move the first one back, so nobody is left half swapped.
+async function exchangeAssignments(swap, checked) {
+  const first = await shiftService.reassign(checked.requesterAssignment.assignmentId, swap.requesterId, swap.colleagueId);
+  if (!first) return false;
+  const second = await shiftService.reassign(checked.colleagueAssignment.assignmentId, swap.colleagueId, swap.requesterId);
+  if (!second) {
+    await shiftService.reassign(first.assignmentId, swap.colleagueId, swap.requesterId);
+    return false;
+  }
+  return true;
+}
+
+// PATCH /api/swaps/:id/decision  { decision: APPROVE | REJECT, note }
+// only accepted requests reach the manager
 async function decideSwap(req, res, next) {
   try {
     const { decision } = req.body;
-    if (decision !== 'approve' && decision !== 'reject') {
-      return sendError(res, 400, 'VALIDATION_ERROR', 'Decision must be approve or reject.');
+    if (decision !== 'APPROVE' && decision !== 'REJECT') {
+      return sendError(res, 400, 'VALIDATION_ERROR', 'decision must be APPROVE or REJECT.');
     }
     const swap = await swapService.getSwap(req.params.id);
     if (!swap) return sendError(res, 404, 'SWAP_NOT_FOUND', 'Swap request not found.');
-    if (swap.status !== 'PendingManager') {
-      return sendError(res, 400, 'INVALID_STATUS', swap.status === 'PendingColleague'
-        ? 'The colleague has not accepted this request yet.'
-        : `This request is already ${swap.status}.`);
+    if (swap.status !== 'ACCEPTED') {
+      return sendError(res, 409, 'INVALID_STATUS', `Only accepted requests can be decided, this one is ${swap.status}.`);
     }
 
-    if (decision === 'reject') {
-      const rejected = await swapService.changeStatus(swap.swapId, 'PendingManager', 'Rejected', { decidedBy: req.user.userId });
-      if (!rejected) return sendError(res, 400, 'INVALID_STATUS', 'This request was changed by someone else. Reload the page.');
-      return res.status(200).json(rejected);
+    if (decision === 'APPROVE') {
+      // check every rule again, availability or the schedule may have changed since the request
+      const checked = await checkSwap(swap);
+      if (!(await exchangeAssignments(swap, checked))) {
+        return sendError(res, 409, 'SWAP_NOT_ALLOWED', 'The schedule changed at the same time. Reload and try again.');
+      }
     }
 
-    const assignment = await shiftService.getAssignment(swap.assignmentId);
-    const shift = await shiftService.getShift(swap.shiftId);
-    const colleague = await staffService.getUser(swap.toUserId);
-    if (!assignment || assignment.userId !== swap.fromUserId) {
-      return sendError(res, 400, 'SWAP_NOT_ALLOWED', 'The original assignment no longer exists. Reject this request.');
-    }
-    if (!colleague) return sendError(res, 400, 'SWAP_NOT_ALLOWED', 'The colleague no longer exists. Reject this request.');
-    const problem = await shiftService.checkEligibility(colleague, shift, swap.jobRole, { skipHeadcount: true });
-    if (problem) return sendError(res, 400, 'SWAP_NOT_ALLOWED', `${problem} Reject this request.`);
-
-    const moved = await shiftService.reassign(swap.assignmentId, swap.fromUserId, swap.toUserId);
-    if (!moved) return sendError(res, 400, 'SWAP_NOT_ALLOWED', 'The assignment was changed by someone else. Reload the page.');
-
-    const approved = await swapService.changeStatus(swap.swapId, 'PendingManager', 'Approved', { decidedBy: req.user.userId });
-    res.status(200).json({ ...approved, assignment: moved });
+    const updated = await swapService.changeStatus(swap.swapId, ['ACCEPTED'], decision === 'APPROVE' ? 'APPROVED' : 'REJECTED', {
+      reviewedBy: req.user.userId,
+      reviewNote: text(req.body.note).slice(0, 200),
+      reviewedAt: new Date().toISOString()
+    });
+    if (!updated) return changedMeanwhile(res);
+    res.status(200).json(updated);
   } catch (error) {
-    next(error);
+    fail(error, res, next);
   }
 }
 
+// GET /api/coverage/uncovered?weekStart=YYYY-MM-DD (manager), any day of the week works
 async function getUncoveredShifts(req, res, next) {
   try {
-    const date = req.query.weekStart || today();
+    const date = req.query.weekStart;
     if (!isValidDate(date)) return sendError(res, 400, 'VALIDATION_ERROR', 'weekStart must be a date in the format YYYY-MM-DD.');
-    res.status(200).json(await swapService.findUncoveredShifts(mondayOf(date)));
+    res.status(200).json(await findUncoveredShifts(mondayOf(date)));
   } catch (error) {
-    next(error);
+    fail(error, res, next);
   }
 }
 
-module.exports = { requestSwap, listSwaps, cancelSwap, respondToSwap, decideSwap, getUncoveredShifts };
+module.exports = { requestSwap, swapOptions, listSwaps, withdrawSwap, respondToSwap, decideSwap, getUncoveredShifts };
