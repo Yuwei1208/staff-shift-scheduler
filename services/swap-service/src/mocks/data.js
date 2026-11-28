@@ -96,6 +96,13 @@ const shifts = [
     end: '2026-12-10T23:00:00+02:00',
     requirements: [{ jobRole: 'Cashier', count: 1 }],
     assignments: [{ employeeId: 'emp_005', jobRole: 'Cashier' }]
+  },
+    {
+    shiftId: 'shift_401',
+    start: '2027-01-07T08:00:00+02:00',
+    end: '2027-01-07T16:00:00+02:00',
+    requirements: [{ jobRole: 'Cashier', count: 2 }],
+    assignments: [{ employeeId: 'emp_003', jobRole: 'Cashier' }]
   }
 ];
 

@@ -56,9 +56,10 @@ async function call(method, urlPath, token, body) {
 function summary(data) {
   if (data.message) return data.message;
   if (data.swaps) return `${data.swaps.length} request(s)`;
-  if (data.uncoveredShifts) return `${data.uncoveredCount} shift(s) short of staff`;
-  if (data.withdrawn) return 'withdrawn';
-  return data.status || '';
+  if (data.uncoveredShifts) {
+    const holidays = data.holidays.map((holiday) => `${holiday.date} ${holiday.name}`).join(', ');
+    return `${data.uncoveredCount} shift(s) short of staff${holidays ? `, holiday: ${holidays}` : ''}`;
+  }
 }
 
 async function test(id, scenario, expectedStatus, request) {
@@ -119,6 +120,7 @@ async function runTests() {
   await test('TS-40', 'Manager checks shifts short of staff', 200, () => call('GET', '/coverage?weekStart=2026-12-07', omar));
   await test('TS-41', 'Employee tries to check shifts short of staff', 403, () => call('GET', '/coverage?weekStart=2026-12-07', ali));
   await test('TS-42', 'Manager checks coverage with a wrong date', 400, () => call('GET', '/coverage?weekStart=tomorrow', omar));
+  await test('TS-43', 'Manager checks a week with a public holiday', 200, () => call('GET', '/coverage?weekStart=2027-01-04', omar));
 }
 
 function saveResults() {

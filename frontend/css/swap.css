@@ -7,6 +7,12 @@
   flex-wrap: wrap;
 }
 
+form.toolbar {
+  flex-direction: row;
+  justify-content: flex-start;
+  max-width: none;
+}
+
 .button-link {
   display: inline-block;
   padding: 8px 16px;
@@ -37,6 +43,11 @@
 .status-APPROVED {
   background: #e3f9e5;
   color: #0e5814;
+}
+
+.status-HOLIDAY {
+  background: #fde8e8;
+  color: #9b1c1c;
 }
 
 .status-DECLINED,

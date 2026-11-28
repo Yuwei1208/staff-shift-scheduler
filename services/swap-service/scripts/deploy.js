@@ -125,9 +125,11 @@ async function deployFunction(roleArn) {
     MemorySize: 256,
     Environment: {
       Variables: {
-        JWT_SECRET: config.jwtSecret,
+       JWT_SECRET: config.jwtSecret,
         USE_MOCKS: String(config.useMocks),
         SWAP_TABLE: config.swapTable,
+        HOLIDAY_API_URL: config.holidayApiUrl,
+        HOLIDAY_COUNTRY: config.holidayCountry,
         CORS_ORIGIN: '*'
       }
     }
